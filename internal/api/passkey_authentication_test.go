@@ -5,7 +5,9 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/gofrs/uuid"
+	"github.com/golang-jwt/jwt/v5"
 	"github.com/stretchr/testify/require"
 	"github.com/supabase/auth/internal/models"
 	"github.com/supabase/auth/internal/security"
@@ -45,11 +47,112 @@ func (ts *PasskeyTestSuite) TestDiscoverableAuthenticationHappyPath() {
 	ts.NotEmpty(tokenResp.Token)
 	ts.NotEmpty(tokenResp.RefreshToken)
 
+	// Capgo: a user-verified passkey sign-in counts as two factors.
+	claims := &AccessTokenClaims{}
+	_, _, err = jwt.NewParser().ParseUnverified(tokenResp.Token, claims)
+	require.NoError(ts.T(), err)
+	ts.Equal(models.AAL2.String(), claims.AuthenticatorAssuranceLevel)
+	ts.Require().Len(claims.AuthenticationMethodReference, 1)
+	ts.Equal(models.PasskeyLogin.String(), claims.AuthenticationMethodReference[0].Method)
+
 	// Verify the challenge was consumed (deleted)
 	challengeID, err := uuid.FromString(optionsResp.ChallengeID)
 	require.NoError(ts.T(), err)
 	_, err = models.FindWebAuthnChallengeByID(ts.API.db, challengeID)
 	ts.True(models.IsNotFoundError(err))
+}
+
+// signInWithPasskey runs the discoverable passkey sign-in and returns the token response.
+func (ts *PasskeyTestSuite) signInWithPasskey(authenticator *virtualAuthenticator) AccessTokenResponse {
+	w := ts.makeRequest(http.MethodPost, "http://localhost/passkeys/authentication/options", nil)
+	ts.Require().Equal(http.StatusOK, w.Code)
+	var optionsResp PasskeyAuthenticationOptionsResponse
+	require.NoError(ts.T(), json.NewDecoder(w.Body).Decode(&optionsResp))
+
+	assertionResp, err := authenticator.getAssertion(optionsResp.Options)
+	require.NoError(ts.T(), err)
+	w = ts.makeRequest(http.MethodPost, "http://localhost/passkeys/authentication/verify", map[string]any{
+		"challenge_id": optionsResp.ChallengeID,
+		"credential":   json.RawMessage(assertionResp.JSON),
+	})
+	ts.Require().Equal(http.StatusOK, w.Code)
+	var tokenResp AccessTokenResponse
+	require.NoError(ts.T(), json.NewDecoder(w.Body).Decode(&tokenResp))
+	return tokenResp
+}
+
+// passkeySession loads the session behind an access token.
+func (ts *PasskeyTestSuite) passkeySession(token string) *models.Session {
+	claims := &AccessTokenClaims{}
+	_, _, err := jwt.NewParser().ParseUnverified(token, claims)
+	require.NoError(ts.T(), err)
+	sessionID, err := uuid.FromString(claims.SessionId)
+	require.NoError(ts.T(), err)
+	session, err := models.FindSessionByID(ts.API.db, sessionID, false)
+	require.NoError(ts.T(), err)
+	return session
+}
+
+// TestPasskeySignInSessionIsAAL2 tests that the stored session (not only the JWT) is AAL2,
+// so session-level AAL2 checks pass for a user with a verified MFA factor.
+func (ts *PasskeyTestSuite) TestPasskeySignInSessionIsAAL2() {
+	authenticator, _ := ts.registerPasskey()
+	ts.enrollVerifiedFactor(ts.TestUser)
+
+	tokenResp := ts.signInWithPasskey(authenticator)
+	ts.True(ts.passkeySession(tokenResp.Token).IsAAL2())
+
+	// Managing passkeys needs a session-level AAL2 when MFA is enabled.
+	w := ts.makeRequest(http.MethodPost, "http://localhost/passkeys/registration/options", nil, withBearerToken(tokenResp.Token))
+	ts.Equal(http.StatusOK, w.Code)
+}
+
+// TestPasskeySessionStaysAAL2AfterFactorRemoved tests that removing a TOTP factor verified
+// on a passkey session keeps the session AAL2, matching its passkey claim.
+func (ts *PasskeyTestSuite) TestPasskeySessionStaysAAL2AfterFactorRemoved() {
+	authenticator, _ := ts.registerPasskey()
+	factor := ts.enrollVerifiedFactor(ts.TestUser)
+
+	session := ts.passkeySession(ts.signInWithPasskey(authenticator).Token)
+	// Simulate verifying the TOTP factor on this session (factor_id + totp claim).
+	require.NoError(ts.T(), models.AddClaimToSession(ts.API.db, session.ID, models.TOTPSignIn))
+	ts.elevateSessionToAAL2(session, factor.ID)
+
+	require.NoError(ts.T(), factor.DowngradeSessionsToAAL1(ts.API.db))
+
+	session, err := models.FindSessionByID(ts.API.db, session.ID, false)
+	require.NoError(ts.T(), err)
+	ts.True(session.IsAAL2())
+	ts.Nil(session.FactorID)
+	aal, _, err := session.CalculateAALAndAMR(ts.TestUser)
+	require.NoError(ts.T(), err)
+	ts.Equal(models.AAL2, aal)
+}
+
+// TestDiscoverableAuthenticationRequiresUserVerification tests that an assertion
+// without the user verification flag (a security key without a PIN) is rejected.
+func (ts *PasskeyTestSuite) TestDiscoverableAuthenticationRequiresUserVerification() {
+	authenticator, _ := ts.registerPasskey()
+
+	w := ts.makeRequest(http.MethodPost, "http://localhost/passkeys/authentication/options", nil)
+	ts.Require().Equal(http.StatusOK, w.Code)
+
+	var optionsResp PasskeyAuthenticationOptionsResponse
+	require.NoError(ts.T(), json.NewDecoder(w.Body).Decode(&optionsResp))
+	ts.Equal(protocol.VerificationRequired, optionsResp.Options.UserVerification)
+
+	authenticator.skipUserVerification = true
+	assertionResp, err := authenticator.getAssertion(optionsResp.Options)
+	require.NoError(ts.T(), err)
+
+	w = ts.makeRequest(http.MethodPost, "http://localhost/passkeys/authentication/verify", map[string]any{
+		"challenge_id": optionsResp.ChallengeID,
+		"credential":   json.RawMessage(assertionResp.JSON),
+	})
+	ts.Equal(http.StatusBadRequest, w.Code)
+	var errResp map[string]any
+	require.NoError(ts.T(), json.NewDecoder(w.Body).Decode(&errResp))
+	ts.Equal("webauthn_verification_failed", errResp["error_code"])
 }
 
 // TestDiscoverableAuthenticationUnconfirmedEmail tests that an unconfirmed email user is rejected.

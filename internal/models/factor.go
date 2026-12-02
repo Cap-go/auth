@@ -460,7 +460,16 @@ func (f *Factor) DowngradeSessionsToAAL1(tx *storage.Connection) error {
 			return err
 		}
 	}
-	return updateFactorAssociatedSessions(tx, f.UserID, f.ID, AAL1.String())
+	if err := updateFactorAssociatedSessions(tx, f.UserID, f.ID, AAL1.String()); err != nil {
+		return err
+	}
+	// Capgo: a session that signed in with a passkey is still AAL2 without this factor.
+	for _, session := range sessions {
+		if err := tx.RawQuery("UPDATE "+(&pop.Model{Value: Session{}}).TableName()+" SET aal = ? WHERE id = ? AND EXISTS (SELECT 1 FROM "+(&pop.Model{Value: AMRClaim{}}).TableName()+" WHERE session_id = ? AND authentication_method = ?)", AAL2.String(), session.ID, session.ID, PasskeyLogin.String()).Exec(); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (f *Factor) IsVerified() bool {

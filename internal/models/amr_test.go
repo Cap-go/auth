@@ -13,6 +13,7 @@ func TestAMRClaimIsAAL2(t *testing.T) {
 		MFAPhone:        true,
 		MFAWebAuthn:     true,
 		MFARecoveryCode: true,
+		PasskeyLogin:    true,
 		PasswordGrant:   false,
 		OTP:             false,
 	} {

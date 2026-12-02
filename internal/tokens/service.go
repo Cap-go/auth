@@ -941,6 +941,20 @@ func (s *Service) IssueRefreshToken(r *http.Request, responseHeaders http.Header
 			return terr
 		}
 
+		// Capgo: a sign-in method that is AAL2 on its own (passkey) makes the
+		// session AAL2 too, not only the access token, so session-level AAL2
+		// checks agree with the JWT.
+		method := authenticationMethod.String()
+		if (&models.AMRClaim{AuthenticationMethod: &method}).IsAAL2Claim() {
+			session, terr := models.FindSessionByID(tx, sessionID, false)
+			if terr != nil {
+				return terr
+			}
+			if terr := session.UpdateAALAndAssociatedFactor(tx, models.AAL2, session.FactorID); terr != nil {
+				return terr
+			}
+		}
+
 		tokenString, expiresAt, terr = s.GenerateAccessToken(r, tx, GenerateAccessTokenParams{
 			User:                 user,
 			SessionID:            &sessionID,

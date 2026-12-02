@@ -32,8 +32,11 @@ func (a *API) getPasskeyWebAuthn() (*webauthn.WebAuthn, error) {
 		AttestationPreference: protocol.PreferNoAttestation,
 		AuthenticatorSelection: protocol.AuthenticatorSelection{
 			// required to support discoverable credentials
-			ResidentKey:      protocol.ResidentKeyRequirementRequired,
-			UserVerification: protocol.VerificationPreferred,
+			ResidentKey: protocol.ResidentKeyRequirementRequired,
+			// Capgo: required, so a passkey always proves possession and the user's
+			// biometric or device PIN. A passkey sign-in then counts as two factors
+			// (see AMRClaim.IsAAL2Claim). Upstream uses VerificationPreferred.
+			UserVerification: protocol.VerificationRequired,
 		},
 	})
 }
