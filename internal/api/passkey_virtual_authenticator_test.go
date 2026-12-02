@@ -22,6 +22,17 @@ type virtualAuthenticator struct {
 	origin string
 	// stored credentials from createCredential calls, keyed by base64url credential ID
 	credentials map[string]*storedCredential
+	// skipUserVerification leaves the UV flag unset, like a security key without a PIN.
+	skipUserVerification bool
+}
+
+// flags returns the authenticator data flags: UP (bit 0), UV (bit 2) unless skipped, plus extra.
+func (va *virtualAuthenticator) flags(extra byte) byte {
+	flags := byte(0x01) | extra
+	if !va.skipUserVerification {
+		flags |= 0x04
+	}
+	return flags
 }
 
 // storedCredential holds the private key and metadata for a created credential.
@@ -156,8 +167,7 @@ func (va *virtualAuthenticator) getAssertion(options *protocol.PublicKeyCredenti
 
 	// Build authenticator data for assertion (no attested credential data)
 	rpIDHash := sha256.Sum256([]byte(va.rpID))
-	// flags: UP (bit 0) | UV (bit 2) = 0x05
-	flags := byte(0x05)
+	flags := va.flags(0)
 	var authData []byte
 	authData = append(authData, rpIDHash[:]...)
 	authData = append(authData, flags)
@@ -204,8 +214,8 @@ func (va *virtualAuthenticator) getAssertion(options *protocol.PublicKeyCredenti
 func (va *virtualAuthenticator) buildAuthData(credentialID []byte, privKey *ecdsa.PrivateKey) ([]byte, error) {
 	rpIDHash := sha256.Sum256([]byte(va.rpID))
 
-	// flags: UP (bit 0) | AT (bit 6) = 0x41
-	flags := byte(0x41)
+	// AT (bit 6): attested credential data follows
+	flags := va.flags(0x40)
 
 	coseKey, err := marshalCOSEPublicKey(privKey)
 	if err != nil {

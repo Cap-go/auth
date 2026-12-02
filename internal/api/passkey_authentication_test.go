@@ -5,7 +5,9 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/gofrs/uuid"
+	"github.com/golang-jwt/jwt/v5"
 	"github.com/stretchr/testify/require"
 	"github.com/supabase/auth/internal/models"
 	"github.com/supabase/auth/internal/security"
@@ -45,11 +47,45 @@ func (ts *PasskeyTestSuite) TestDiscoverableAuthenticationHappyPath() {
 	ts.NotEmpty(tokenResp.Token)
 	ts.NotEmpty(tokenResp.RefreshToken)
 
+	// Capgo: a user-verified passkey sign-in counts as two factors.
+	claims := &AccessTokenClaims{}
+	_, _, err = jwt.NewParser().ParseUnverified(tokenResp.Token, claims)
+	require.NoError(ts.T(), err)
+	ts.Equal(models.AAL2.String(), claims.AuthenticatorAssuranceLevel)
+	ts.Require().Len(claims.AuthenticationMethodReference, 1)
+	ts.Equal(models.PasskeyLogin.String(), claims.AuthenticationMethodReference[0].Method)
+
 	// Verify the challenge was consumed (deleted)
 	challengeID, err := uuid.FromString(optionsResp.ChallengeID)
 	require.NoError(ts.T(), err)
 	_, err = models.FindWebAuthnChallengeByID(ts.API.db, challengeID)
 	ts.True(models.IsNotFoundError(err))
+}
+
+// TestDiscoverableAuthenticationRequiresUserVerification tests that an assertion
+// without the user verification flag (a security key without a PIN) is rejected.
+func (ts *PasskeyTestSuite) TestDiscoverableAuthenticationRequiresUserVerification() {
+	authenticator, _ := ts.registerPasskey()
+
+	w := ts.makeRequest(http.MethodPost, "http://localhost/passkeys/authentication/options", nil)
+	ts.Require().Equal(http.StatusOK, w.Code)
+
+	var optionsResp PasskeyAuthenticationOptionsResponse
+	require.NoError(ts.T(), json.NewDecoder(w.Body).Decode(&optionsResp))
+	ts.Equal(protocol.VerificationRequired, optionsResp.Options.UserVerification)
+
+	authenticator.skipUserVerification = true
+	assertionResp, err := authenticator.getAssertion(optionsResp.Options)
+	require.NoError(ts.T(), err)
+
+	w = ts.makeRequest(http.MethodPost, "http://localhost/passkeys/authentication/verify", map[string]any{
+		"challenge_id": optionsResp.ChallengeID,
+		"credential":   json.RawMessage(assertionResp.JSON),
+	})
+	ts.Equal(http.StatusBadRequest, w.Code)
+	var errResp map[string]any
+	require.NoError(ts.T(), json.NewDecoder(w.Body).Decode(&errResp))
+	ts.Equal("webauthn_verification_failed", errResp["error_code"])
 }
 
 // TestDiscoverableAuthenticationUnconfirmedEmail tests that an unconfirmed email user is rejected.

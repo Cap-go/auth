@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/gofrs/uuid"
 	"github.com/stretchr/testify/require"
 	"github.com/supabase/auth/internal/models"
@@ -61,6 +62,40 @@ func (ts *PasskeyTestSuite) TestRegisterPasskeyHappyPath() {
 	require.NoError(ts.T(), err)
 	_, err = models.FindWebAuthnChallengeByID(ts.API.db, challengeID)
 	ts.True(models.IsNotFoundError(err))
+}
+
+// TestRegisterPasskeyRequiresUserVerification tests that registration asks for user
+// verification and refuses a credential created without it (a security key without a PIN).
+func (ts *PasskeyTestSuite) TestRegisterPasskeyRequiresUserVerification() {
+	token := ts.generateToken(ts.TestUser, &ts.TestSession.ID)
+
+	w := ts.makeRequest(http.MethodPost, "http://localhost/passkeys/registration/options", nil, withBearerToken(token))
+	ts.Require().Equal(http.StatusOK, w.Code)
+
+	var optionsResp PasskeyRegistrationOptionsResponse
+	require.NoError(ts.T(), json.NewDecoder(w.Body).Decode(&optionsResp))
+	ts.Equal(protocol.VerificationRequired, optionsResp.Options.AuthenticatorSelection.UserVerification)
+
+	authenticator := &virtualAuthenticator{
+		rpID:                 ts.Config.WebAuthn.RPID,
+		origin:               ts.Config.WebAuthn.RPOrigins[0],
+		skipUserVerification: true,
+	}
+	credResp, err := authenticator.createCredential(optionsResp.Options)
+	require.NoError(ts.T(), err)
+
+	w = ts.makeRequest(http.MethodPost, "http://localhost/passkeys/registration/verify", map[string]any{
+		"challenge_id": optionsResp.ChallengeID,
+		"credential":   json.RawMessage(credResp.JSON),
+	}, withBearerToken(token))
+	ts.Equal(http.StatusBadRequest, w.Code)
+	var errResp map[string]any
+	require.NoError(ts.T(), json.NewDecoder(w.Body).Decode(&errResp))
+	ts.Equal("webauthn_verification_failed", errResp["error_code"])
+
+	count, err := models.CountWebAuthnCredentialsByUserID(ts.API.db, ts.TestUser.ID)
+	require.NoError(ts.T(), err)
+	ts.Zero(count)
 }
 
 // TestRegistrationOptionsSuccess tests that an authenticated user can get registration options.
