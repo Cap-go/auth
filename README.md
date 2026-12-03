@@ -35,14 +35,14 @@ Each release is an upstream release tag plus our changes:
    git fetch origin && git fetch upstream --tags &&
      git switch -c capgo/vX.Y.Z vX.Y.Z &&
      git cherry-pick $(git rev-list --reverse --no-merges vOLD..origin/capgo/vOLD) &&
-     go test ./... &&
+     go test ./... -p 1 &&
      git push origin capgo/vX.Y.Z
    ```
-   If the cherry-pick stops on a conflict, resolve it and run `git cherry-pick --continue` (or `git cherry-pick --abort` to start over), then run `go test ./... && git push origin capgo/vX.Y.Z`.
+   If the cherry-pick stops on a conflict, resolve it and run `git cherry-pick --continue` (or `git cherry-pick --abort` to start over), then run `go test ./... -p 1 && git push origin capgo/vX.Y.Z`.
 3. **Add the release** to [Releases](#releases) in a commit on `master`.
 4. **Ship it in Capgo.** Capgo doesn't follow this repo. [`cloudflare_workers/gotrue/Dockerfile`](https://github.com/Cap-go/capgo.app/blob/main/cloudflare_workers/gotrue/Dockerfile) in Cap-go/capgo.app builds a hard-coded commit of this fork (`GOTRUE_COMMIT`, plus `GOTRUE_VERSION` such as `2.200.0-capgo.1`). Open a PR there that points both at the new branch's head, and update `docs/gotrue-cloudflare.md`.
 
-**No CI here.** GitHub Actions are off on this fork: upstream's workflows need Supabase's Blacksmith runners and publish Supabase images. Run `go test ./...` locally before pushing a `capgo/` branch.
+**No CI here.** GitHub Actions are off on this fork: upstream's workflows need Supabase's Blacksmith runners and publish Supabase images. Run `go test ./... -p 1` locally before pushing a `capgo/` branch.
 
 Beginning of original README
 
