@@ -28,7 +28,7 @@ Each release is an upstream release tag plus our changes:
 
 ## Images
 
-Pushing a tag `vX.Y.Z-capgo<suffix>` (suffix: letters, digits, `.` and `-` only; 128 characters at most) on a `capgo/` branch commit builds that commit and publishes [`ghcr.io/cap-go/auth:<tag>`](https://github.com/orgs/Cap-go/packages/container/package/auth) for amd64 and arm64 ([`capgo-image.yml`](https://github.com/Cap-go/auth/blob/capgo/v2.199.0/.github/workflows/capgo-image.yml), about 35 minutes). There's no `latest` tag. The binary reports the tag as its version (`auth version`, `/health`). Use `-capgo.N`: `.1` for the first release on an upstream version, then `.2`, `.3`, … for each later change on the same branch.
+Pushing a tag `vX.Y.Z-capgo<suffix>` (suffix: letters, digits, `.` and `-` only; the whole tag 128 characters at most) on a `capgo/` branch commit builds that commit and publishes [`ghcr.io/cap-go/auth:<tag>`](https://github.com/orgs/Cap-go/packages/container/package/auth) for amd64 and arm64 ([`capgo-image.yml`](https://github.com/Cap-go/auth/blob/capgo/v2.199.0/.github/workflows/capgo-image.yml), about 35 minutes). There's no `latest` tag. The binary reports the tag as its version (`auth version`, `/health`). Use `-capgo.N`: `.1` for the first release on an upstream version, then `.2`, `.3`, … for each later change on the same branch.
 
 ```sh
 git fetch origin &&
