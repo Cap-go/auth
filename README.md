@@ -31,11 +31,12 @@ Each release is an upstream release tag plus our changes:
 1. **Sync `master`.** On GitHub, click **Sync fork → Update branch**. A conflict can only be in this README: keep this Capgo section on top and upstream's README below it.
 2. **Make a new release branch** from the upstream release tag and re-apply our commits from the previous branch:
    ```sh
-   git fetch upstream --tags
-   git switch -c capgo/vX.Y.Z vX.Y.Z
-   git cherry-pick $(git rev-list --reverse --no-merges vOLD..origin/capgo/vOLD)
-   go test ./...
-   git push origin capgo/vX.Y.Z
+   git remote add upstream https://github.com/supabase/auth.git  # once per clone
+   git fetch origin && git fetch upstream --tags &&
+     git switch -c capgo/vX.Y.Z vX.Y.Z &&
+     git cherry-pick $(git rev-list --reverse --no-merges vOLD..origin/capgo/vOLD) &&
+     go test ./... &&
+     git push origin capgo/vX.Y.Z
    ```
 3. **Add the release** to [Releases](#releases) in a commit on `master`.
 4. **Ship it in Capgo.** Capgo doesn't follow this repo. [`cloudflare_workers/gotrue/Dockerfile`](https://github.com/Cap-go/capgo.app/blob/main/cloudflare_workers/gotrue/Dockerfile) in Cap-go/capgo.app builds a hard-coded commit of this fork (`GOTRUE_COMMIT`, plus `GOTRUE_VERSION` such as `2.200.0-capgo.1`). Open a PR there that points both at the new branch's head, and update `docs/gotrue-cloudflare.md`.
