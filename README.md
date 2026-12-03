@@ -1,3 +1,53 @@
+# Capgo's fork of Supabase Auth (GoTrue)
+
+This is [Capgo](https://capgo.app)'s fork of [supabase/auth](https://github.com/supabase/auth). Capgo runs it as its authentication server.
+
+`master` is upstream's `master` plus this README section, nothing else. Our code changes live on one `capgo/<version>` branch per upstream release (see [Releases](#releases)).
+
+## What we changed
+
+### A passkey sign-in counts as two factors (`aal2`)
+
+Upstream, signing in with a passkey gives an `aal1` session, so a user with MFA still has to pass a second step. In this fork a passkey sign-in gives an `aal2` session (the JWT's `aal` claim and `auth.sessions.aal`), with no separate MFA step.
+
+This is safe because the fork requires **user verification**, not only user presence:
+
+- Passkey registration and sign-in ask for `userVerification: "required"` (upstream: `"preferred"`), and the server rejects a response without the user-verified (UV) flag.
+- The authenticator therefore checks that the user holds the device _and_ that it is them, with a biometric or the device PIN: two factors in one step.
+- A security key that only checks a touch (user presence) can't register or sign in.
+
+Removing an MFA factor also no longer drops a passkey session back to `aal1`.
+
+Change: [Cap-go/auth#1](https://github.com/Cap-go/auth/pull/1).
+
+## Releases
+
+Each release is an upstream release tag plus our changes:
+
+- [v2.199.0-capgo](https://github.com/Cap-go/auth/tree/capgo/v2.199.0): upstream v2.199.0 + passkey `aal2`.
+
+## Updating the fork
+
+1. **Sync `master`.** On GitHub, click **Sync fork → Update branch**. A conflict can only be in this README: keep this Capgo section on top and upstream's README below it.
+2. **Make a new release branch** from the upstream release tag and re-apply our commits from the previous branch:
+   ```sh
+   git remote add upstream https://github.com/supabase/auth.git  # once per clone
+   git fetch origin && git fetch upstream --tags &&
+     git switch -c capgo/vX.Y.Z vX.Y.Z &&
+     git cherry-pick $(git rev-list --reverse --no-merges vOLD..origin/capgo/vOLD) &&
+     go test ./... -p 1 &&
+     git push origin capgo/vX.Y.Z
+   ```
+   If the cherry-pick stops on a conflict, resolve it and run `git cherry-pick --continue` (or `git cherry-pick --abort` to start over), then run `go test ./... -p 1 && git push origin capgo/vX.Y.Z`.
+3. **Add the release** to [Releases](#releases) in a commit on `master`.
+4. **Ship it in Capgo.** Capgo doesn't follow this repo. [`cloudflare_workers/gotrue/Dockerfile`](https://github.com/Cap-go/capgo.app/blob/main/cloudflare_workers/gotrue/Dockerfile) in Cap-go/capgo.app builds a hard-coded commit of this fork (`GOTRUE_COMMIT`, plus `GOTRUE_VERSION` such as `2.200.0-capgo.1`). Open a PR there that points both at the new branch's head, and update `docs/gotrue-cloudflare.md`.
+
+**No CI here.** GitHub Actions are off on this fork: upstream's workflows need Supabase's Blacksmith runners and publish Supabase images. Run `go test ./... -p 1` locally before pushing a `capgo/` branch.
+
+Beginning of original README
+
+---
+
 # Auth - Authentication and User Management by Supabase
 
 [![Coverage Status](https://coveralls.io/repos/github/supabase/auth/badge.svg?branch=master)](https://coveralls.io/github/supabase/auth?branch=master)
