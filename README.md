@@ -28,7 +28,7 @@ Each release is an upstream release tag plus our changes:
 
 ## Images
 
-Pushing a tag `vX.Y.Z-capgo<anything>` on a `capgo/` branch commit builds that commit and publishes [`ghcr.io/cap-go/auth:<tag>`](https://github.com/orgs/Cap-go/packages/container/package/auth) for amd64 and arm64 ([`capgo-image.yml`](https://github.com/Cap-go/auth/blob/capgo/v2.199.0/.github/workflows/capgo-image.yml), about 35 minutes). There's no `latest` tag. The binary reports the tag as its version (`auth version`, `/health`). Use `-capgo.N`: `.1` for the first release on an upstream version, then `.2`, `.3`, … for each later change on the same branch.
+Pushing a tag `vX.Y.Z-capgo<suffix>` (suffix: letters, digits, `.` and `-` only; 128 characters at most) on a `capgo/` branch commit builds that commit and publishes [`ghcr.io/cap-go/auth:<tag>`](https://github.com/orgs/Cap-go/packages/container/package/auth) for amd64 and arm64 ([`capgo-image.yml`](https://github.com/Cap-go/auth/blob/capgo/v2.199.0/.github/workflows/capgo-image.yml), about 35 minutes). There's no `latest` tag. The binary reports the tag as its version (`auth version`, `/health`). Use `-capgo.N`: `.1` for the first release on an upstream version, then `.2`, `.3`, … for each later change on the same branch.
 
 ```sh
 git fetch origin &&
@@ -49,9 +49,9 @@ git fetch origin &&
      git push origin capgo/vX.Y.Z
    ```
    If the cherry-pick stops on a conflict, resolve it and run `git cherry-pick --continue` (or `git cherry-pick --abort` to start over), then run `go test ./... -p 1 && git push origin capgo/vX.Y.Z`.
-3. **Publish the image:** push the tag `vX.Y.Z-capgo.1` on the new branch's head (see [Images](#images)).
+3. **Publish the image:** push the tag `vX.Y.Z-capgo.1` on the new branch's head (see [Images](#images)), and wait for its **Capgo image** run to pass (`gh run watch -R Cap-go/auth`). If it fails, no image was published: don't go on.
 4. **Add the release** to [Releases](#releases) in a commit on `master`.
-5. **Ship it in Capgo.** Capgo doesn't follow this repo. [`cloudflare_workers/gotrue/Dockerfile`](https://github.com/Cap-go/capgo.app/blob/main/cloudflare_workers/gotrue/Dockerfile) in Cap-go/capgo.app builds a hard-coded commit of this fork (`GOTRUE_COMMIT`, plus `GOTRUE_VERSION` such as `2.200.0-capgo.1`). Open a PR there that points both at the new branch's head, and update `docs/gotrue-cloudflare.md`.
+5. **Ship it in Capgo.** Capgo doesn't follow this repo. [`cloudflare_workers/gotrue/Dockerfile`](https://github.com/Cap-go/capgo.app/blob/main/cloudflare_workers/gotrue/Dockerfile) in Cap-go/capgo.app builds a hard-coded commit of this fork (`GOTRUE_COMMIT`, plus `GOTRUE_VERSION` such as `2.200.0-capgo.1`). Open a PR there that sets `GOTRUE_COMMIT` to the tagged commit (`git rev-parse vX.Y.Z-capgo.N^{commit}`) and `GOTRUE_VERSION` to the tag without the `v`, and update `docs/gotrue-cloudflare.md`.
 
 ## CI
 
