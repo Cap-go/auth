@@ -24,22 +24,12 @@ Change: [Cap-go/auth#1](https://github.com/Cap-go/auth/pull/1).
 
 Each release is an upstream release tag plus our changes:
 
-- [v2.199.0-capgo](https://github.com/Cap-go/auth/tree/capgo/v2.199.0): upstream v2.199.0 + passkey `aal2`. Image: `ghcr.io/cap-go/auth:v2.199.0-capgo.1`.
-
-## Images
-
-Pushing a tag `vX.Y.Z-capgo<suffix>` (suffix: letters, digits, `.` and `-` only; the whole tag 128 characters at most) on a `capgo/` branch commit builds that commit and publishes [`ghcr.io/cap-go/auth:<tag>`](https://github.com/orgs/Cap-go/packages/container/package/auth) for amd64 and arm64 ([`capgo-image.yml`](https://github.com/Cap-go/auth/blob/capgo/v2.199.0/.github/workflows/capgo-image.yml), about 35 minutes). There's no `latest` tag. The binary reports the tag as its version (`auth version`, `/health`). Use `-capgo.N`: `.1` for the first release on an upstream version, then `.2`, `.3`, … for each later change on the same branch.
-
-```sh
-git fetch origin &&
-  git tag -a vX.Y.Z-capgo.N origin/capgo/vX.Y.Z -m vX.Y.Z-capgo.N &&
-  git push origin vX.Y.Z-capgo.N
-```
+- [v2.199.0-capgo](https://github.com/Cap-go/auth/tree/capgo/v2.199.0): upstream v2.199.0 + passkey `aal2`, tagged `v2.199.0-capgo.1`.
 
 ## Updating the fork
 
 1. **Sync `master`.** On GitHub, click **Sync fork → Update branch**. A conflict can only be in this README: keep this Capgo section on top and upstream's README below it. Then run `gh workflow list --all -R Cap-go/auth` and disable any new upstream workflow (`gh workflow disable <file> -R Cap-go/auth`); see [CI](#ci).
-2. **Make a new release branch** from the upstream release tag and re-apply our commits from the previous branch (this also carries `capgo-image.yml`):
+2. **Make a new release branch** from the upstream release tag and re-apply our commits from the previous branch:
    ```sh
    git remote add upstream https://github.com/supabase/auth.git  # once per clone
    git fetch origin && git fetch upstream --tags &&
@@ -49,13 +39,18 @@ git fetch origin &&
      git push origin capgo/vX.Y.Z
    ```
    If the cherry-pick stops on a conflict, resolve it and run `git cherry-pick --continue` (or `git cherry-pick --abort` to start over), then run `go test ./... -p 1 && git push origin capgo/vX.Y.Z`.
-3. **Publish the image:** push the tag `vX.Y.Z-capgo.1` on the new branch's head (see [Images](#images)), and wait for its **Capgo image** run to pass (`gh run watch -R Cap-go/auth`). If it fails, no image was published: don't go on.
+3. **Tag the release** on the new branch's head: `vX.Y.Z-capgo.1` for the first release on an upstream version, then `.2`, `.3`, … for each later change on the same branch. It's only a git tag: nothing is built or published.
+   ```sh
+   git fetch origin &&
+     git tag -a vX.Y.Z-capgo.N origin/capgo/vX.Y.Z -m vX.Y.Z-capgo.N &&
+     git push origin vX.Y.Z-capgo.N
+   ```
 4. **Add the release** to [Releases](#releases) in a commit on `master`.
 5. **Ship it in Capgo.** Capgo doesn't follow this repo. [`cloudflare_workers/gotrue/Dockerfile`](https://github.com/Cap-go/capgo.app/blob/main/cloudflare_workers/gotrue/Dockerfile) in Cap-go/capgo.app builds a hard-coded commit of this fork (`GOTRUE_COMMIT`, plus `GOTRUE_VERSION` such as `2.200.0-capgo.1`). Open a PR there that sets `GOTRUE_COMMIT` to the tagged commit (`git rev-parse vX.Y.Z-capgo.N^{commit}`) and `GOTRUE_VERSION` to the tag without the `v`, and update `docs/gotrue-cloudflare.md`.
 
 ## CI
 
-The only workflow that runs is `capgo-image.yml`, which lives on the `capgo/` branches. It publishes images on `-capgo` tags, and on a pull request into a `capgo/` branch it builds the amd64 image without pushing it. Upstream's workflows (`release`, `publish`, `test`, `dogfooding`, `conventional-commits`) are disabled in the repo's Actions settings: they need Supabase's Blacksmith runners and publish Supabase images. GitHub enables any new workflow file by default, so check after each Sync fork (step 1). Nothing runs the tests: run `go test ./... -p 1` locally before pushing a `capgo/` branch.
+**No published images.** Capgo builds this fork from source at a pinned commit (step 5), so nothing here builds or publishes anything. No workflow runs: upstream's (`release`, `publish`, `test`, `dogfooding`, `conventional-commits`) are disabled in the repo's Actions settings, as they need Supabase's Blacksmith runners and secrets and publish Supabase images. GitHub enables any new workflow file by default, so check after each Sync fork (step 1). Run `go test ./... -p 1` locally before pushing a `capgo/` branch.
 
 Beginning of original README
 
